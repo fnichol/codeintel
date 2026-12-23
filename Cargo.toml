@@ -6,6 +6,14 @@ description = "Code intelligence for coding agents, from the language servers yo
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/fnichol/codeintel"
 publish = false
+autotests = false
+
+[[test]]
+name = "runner"
+path = "tests/runner.rs"
+
+[dependencies]
+rustix = { version = "1.1", features = ["process"] }
 
 [dev-dependencies]
 tempfile = "3.27"

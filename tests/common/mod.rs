@@ -1,0 +1,115 @@
+//! The hermetic test environment and the builders of fake trees.
+
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+use rustix::process::{Pid, test_kill_process};
+
+pub struct TestEnvironment {
+    _guard: tempfile::TempDir,
+    root: PathBuf,
+}
+
+impl TestEnvironment {
+    /// A canonical temp folder holding empty home/, bin/, run/, and work/.
+    pub fn new() -> Self {
+        let guard = tempfile::tempdir().unwrap();
+        let root = guard.path().canonicalize().unwrap();
+        for dir in ["home", "bin", "run", "work"] {
+            fs::create_dir(root.join(dir)).unwrap();
+        }
+        Self {
+            _guard: guard,
+            root,
+        }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The fake `PATH`.
+    pub fn bin(&self) -> PathBuf {
+        self.root.join("bin")
+    }
+
+    /// The project under test.
+    pub fn work(&self) -> PathBuf {
+        self.root.join("work")
+    }
+
+    /// `path` is relative to `root()`. Creates parent folders. Returns the full path.
+    pub fn write_file(&self, path: &str, contents: &str) -> PathBuf {
+        let path = self.root.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, contents).unwrap();
+        path
+    }
+
+    /// The same, and executable.
+    ///
+    /// A child writes the file. If this process opened it, another test's fork could briefly hold
+    /// a copy of the open file, and running the script would fail with "Text file busy".
+    pub fn write_script(&self, path: &str, script: &str) -> PathBuf {
+        let path = self.root.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", r#"cat > "$1" && chmod 755 "$1""#, "sh"])
+            .arg(&path)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(script.as_bytes())
+            .unwrap();
+        assert!(
+            child.wait().unwrap().success(),
+            "couldn't write {}",
+            path.display()
+        );
+        path
+    }
+}
+
+/// Fails unless the process whose id is in `pid_file` ends within 2 seconds.
+#[track_caller]
+pub fn assert_process_ends(pid_file: &Path) {
+    let pid = fs::read_to_string(pid_file).unwrap();
+    let pid = Pid::from_raw(pid.trim().parse().unwrap()).unwrap();
+    let start = Instant::now();
+    while test_kill_process(pid).is_ok() {
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "process {pid:?} is still running"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A script that prints `line` and exits 0.
+pub fn prints(line: &str) -> String {
+    format!("#!/bin/sh\necho '{line}'\n")
+}
+
+/// Calls itself, as the stale mise shim does by way of rustup, which gives up after 20 rounds.
+/// Bounded, so a bug in the probe can't leave it running.
+pub const LOOPS: &str = r#"#!/bin/sh
+depth="${FAKE_DEPTH:-0}"
+if [ "$depth" -ge 20 ]; then
+  echo "error: infinite recursion detected" >&2
+  exit 1
+fi
+echo "info: falling back to \"$0\"" >&2
+FAKE_DEPTH=$((depth + 1)) exec "$0" "$@"
+"#;
+
+pub const HANGS: &str = "#!/bin/sh\nexec /bin/sleep 30\n";
