@@ -4,6 +4,7 @@ use std::{fs, path::Path};
 
 mod common;
 mod test_probe;
+mod test_resolve;
 
 #[test]
 fn every_test_file_is_declared() {

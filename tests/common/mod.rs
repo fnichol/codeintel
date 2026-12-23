@@ -11,6 +11,11 @@ use std::{
 
 use rustix::process::{Pid, test_kill_process};
 
+pub const MASON: &str = "home/.local/share/nvim/mason";
+pub const MASON_BIN: &str = "home/.local/share/nvim/mason/bin/rust-analyzer";
+pub const MASON_PACKAGE: &str =
+    "home/.local/share/nvim/mason/packages/rust-analyzer/rust-analyzer-x86_64-unknown-linux-gnu";
+
 pub struct TestEnvironment {
     _guard: tempfile::TempDir,
     root: PathBuf,
