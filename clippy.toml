@@ -1,0 +1,8 @@
+disallowed-methods = [
+  { path = "std::env::var", reason = "only the entry point reads the environment; take the value as an input" },
+  { path = "std::env::var_os", reason = "only the entry point reads the environment; take the value as an input" },
+  { path = "std::env::vars", reason = "only the entry point reads the environment; take the value as an input" },
+  { path = "std::env::vars_os", reason = "only the entry point reads the environment; take the value as an input" },
+  { path = "std::env::current_dir", reason = "only the entry point reads the current folder; take the value as an input" },
+  { path = "std::time::SystemTime::now", reason = "wall-clock time must be fixable in tests; take the value as an input" },
+]
