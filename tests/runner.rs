@@ -3,6 +3,8 @@
 use std::{fs, path::Path};
 
 mod common;
+mod test_doctor_command;
+mod test_global_args;
 mod test_probe;
 mod test_resolve;
 

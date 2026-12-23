@@ -83,6 +83,47 @@ impl TestEnvironment {
         );
         path
     }
+
+    /// The real binary, run in `work/` with nothing inherited from the caller's environment.
+    pub fn codeintel(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_codeintel"));
+        command
+            .current_dir(self.work())
+            .env_clear()
+            .env("HOME", self.root.join("home"))
+            .env("PATH", self.bin())
+            .env("XDG_RUNTIME_DIR", self.root.join("run"));
+        command
+    }
+
+    /// Runs it, and replaces `root()` with `$TEST_ENV` in what it printed.
+    ///
+    /// Returns stdout, then stderr under a heading if there is any, then the exit status.
+    pub fn run(&self, command: &mut Command) -> String {
+        let output = command.output().unwrap();
+        let mut text = String::from_utf8(output.stdout).unwrap();
+        if !output.stderr.is_empty() {
+            text += "------- stderr -------\n";
+            text += &String::from_utf8(output.stderr).unwrap();
+        }
+        text += &format!("[exit status: {}]\n", output.status.code().unwrap());
+        text.replace(self.root.to_str().unwrap(), "$TEST_ENV")
+    }
+
+    /// Every path under `root()`, sorted.
+    pub fn tree(&self) -> Vec<PathBuf> {
+        let mut paths = vec![self.root.clone()];
+        let mut next = 0;
+        while next < paths.len() {
+            if paths[next].is_dir() {
+                let entries = fs::read_dir(&paths[next]).unwrap();
+                paths.extend(entries.map(|entry| entry.unwrap().path()));
+            }
+            next += 1;
+        }
+        paths.sort();
+        paths
+    }
 }
 
 /// Fails unless the process whose id is in `pid_file` ends within 2 seconds.

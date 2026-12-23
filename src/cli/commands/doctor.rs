@@ -5,10 +5,19 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::{
-    cli::output::Label,
-    lang::{SERVERS, ServerEntry},
-    resolve::Resolution,
+    cli::{
+        error::CommandError,
+        helper::CommandHelper,
+        output::{Label, OutputMode, Ui, to_json},
+    },
+    lang::{SERVERS, ServerEntry, servers_for},
+    project::languages_at,
+    resolve::{Resolution, resolve_on_path, resolve_server},
 };
+
+/// Check which language servers this project gets, and whether they run
+#[derive(clap::Args)]
+pub struct DoctorArgs {}
 
 #[derive(Debug, Serialize)]
 pub struct DoctorReport {
@@ -93,6 +102,30 @@ impl ToolReport {
     }
 }
 
+pub fn cmd_doctor(
+    ui: &mut Ui,
+    helper: &CommandHelper,
+    _args: &DoctorArgs,
+) -> Result<(), CommandError> {
+    let root = helper.project_root()?;
+    let inputs = helper.resolve_inputs();
+    // shortcut: languages without a marker at the root are left out, even if looked up before, slice 4.2.
+    let servers = languages_at(root)
+        .into_iter()
+        .flat_map(servers_for)
+        .map(|server| ToolReport::server(server, resolve_server(server, root, inputs)))
+        .collect();
+    let report = DoctorReport {
+        project_root: display(root),
+        servers,
+        ast_grep: ToolReport::ast_grep(resolve_on_path("ast-grep", root, inputs)),
+    };
+    ui.write_stdout(&match ui.mode() {
+        OutputMode::Compact => render_compact(&report),
+        OutputMode::Json => to_json(&report),
+    })
+}
+
 pub fn render_compact(report: &DoctorReport) -> String {
     let mut text = format!("project: {}\n", report.project_root);
     if report.servers.is_empty() {
@@ -139,7 +172,6 @@ mod tests {
 
     use super::*;
     use crate::{
-        cli::output::to_json,
         lang::rust::RUST_ANALYZER,
         resolve::{Candidate, Source, probe::Broken},
     };
