@@ -2,14 +2,14 @@
 
 use std::{
     collections::BTreeMap,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fmt::{self, Display, Formatter},
     io::Read,
     os::{
         fd::AsFd,
         unix::process::{CommandExt, ExitStatusExt},
     },
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -73,7 +73,8 @@ pub fn probe_version(
     env: &Env,
     timeout: Duration,
 ) -> Result<String, Broken> {
-    let mut child = Command::new(binary)
+    let mut command = Command::new(binary);
+    command
         .arg("--version")
         .current_dir(cwd)
         .env_clear()
@@ -85,7 +86,13 @@ pub fn probe_version(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         // shortcut: Ctrl-C ends codeintel but not a hanging tool, which has its own group; pass the signal on if that strands one.
-        .process_group(0)
+        .process_group(0);
+    // A wrapper looks up its interpreter here, and an empty PATH means the current folder too.
+    match std::env::join_paths(path_dirs(env)) {
+        Ok(path) if !path.is_empty() => command.env("PATH", path),
+        _ => command.env_remove("PATH"),
+    };
+    let mut child = command
         .spawn()
         .map_err(|error| Broken::CannotRun(error.to_string()))?;
 
@@ -103,6 +110,7 @@ pub fn probe_version(
     let status = match ended {
         Ok(status) => status,
         Err(reason) => {
+            let _ = child.kill(); // in case it left its group
             let _ = child.wait();
             return Err(reason);
         }
@@ -122,6 +130,15 @@ pub fn probe_version(
             message: last_words(&stderr),
         }),
     }
+}
+
+/// The folders in `PATH`, without the empty and relative ones: those would run a program out of the
+/// project being inspected.
+pub(super) fn path_dirs(env: &Env) -> Vec<PathBuf> {
+    let path = env.get(OsStr::new("PATH")).cloned().unwrap_or_default();
+    std::env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
+        .collect()
 }
 
 /// What the pipe holds now. A child that left the group may keep it open, so never wait for its end.

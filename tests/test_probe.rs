@@ -99,6 +99,17 @@ fn a_timeout_ends_the_tools_children_too() {
 }
 
 #[test]
+fn a_tool_that_leaves_its_group_still_times_out() {
+    let t = TestEnvironment::new();
+    // A shell can't move itself to another group, so this is Perl. It joins the test's own group.
+    let script = "#!/usr/bin/perl\nsetpgrp(0, getpgrp(getppid())) or die;\nsleep 5;\n";
+    let timeout = Duration::from_millis(500);
+    let start = Instant::now();
+    assert_eq!(probe(&t, script, timeout), Err(Broken::TimedOut(timeout)));
+    assert!(start.elapsed() < Duration::from_secs(3));
+}
+
+#[test]
 fn a_child_left_behind_neither_blocks_the_answer_nor_survives() {
     let t = TestEnvironment::new();
     let pid = t.root().join("pid");

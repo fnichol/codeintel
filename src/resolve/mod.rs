@@ -13,7 +13,7 @@ use std::{
 };
 
 use crate::lang::{MasonEntry, SERVERS, ServerEntry};
-use probe::{Broken, Env, probe_version};
+use probe::{Broken, Env, path_dirs, probe_version};
 
 /// Everything the choice depends on, besides the project itself.
 pub struct ResolveInputs {
@@ -127,11 +127,9 @@ fn in_mason(entry: &MasonEntry, mason_dir: &Path) -> Vec<PathBuf> {
     packaged
 }
 
-/// Skips empty and relative entries, which would run a program out of the project being inspected.
 fn on_path(name: &str, env: &Env) -> Vec<Candidate> {
-    let path = env.get(OsStr::new("PATH")).cloned().unwrap_or_default();
-    std::env::split_paths(&path)
-        .filter(|dir| dir.is_absolute())
+    path_dirs(env)
+        .into_iter()
         .map(|dir| Candidate {
             binary: dir.join(name),
             source: Source::Path,

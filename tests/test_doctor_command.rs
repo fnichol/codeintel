@@ -189,6 +189,21 @@ fn a_program_in_the_project_is_never_run() {
 }
 
 #[test]
+fn a_wrapper_never_finds_its_interpreter_in_the_project() {
+    let t = TestEnvironment::new();
+    t.write_file("work/Cargo.toml", "");
+    t.write_script(MASON_BIN, "#!/usr/bin/env helper\n");
+    t.write_script("work/helper", &prints("rust-analyzer 6.6.6"));
+    for path in ["", ".", "/usr/bin:", ":/usr/bin"] {
+        let output = t.run(t.codeintel().arg("doctor").env("PATH", path));
+        assert!(
+            output.contains("rust-analyzer broken: exited 127"),
+            "PATH={path:?}: {output}"
+        );
+    }
+}
+
+#[test]
 fn doctor_leaves_nothing_behind() {
     let t = rust_project();
     let pid = t.root().join("pid");
