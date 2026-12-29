@@ -1,4 +1,4 @@
-//! Resoltion of language server binaries.
+//! Resolution of language server binaries.
 //!
 //! A server binary is chosen from up to three places, in order of preference:
 //! - an override variable
@@ -36,7 +36,7 @@ pub struct ResolvedInputs {
     pub mason_dir: PathBuf,
     /// The time each probe is given to finish.
     ///
-    /// Note that the limit applies to each candidate seperately, not to resolution as a whole.
+    /// Note that the limit applies to each candidate separately, not to resolution as a whole.
     pub probe_timeout: Duration,
 }
 

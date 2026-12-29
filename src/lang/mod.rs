@@ -1,4 +1,4 @@
-//! The knowna and supported languages and servers.
+//! The known and supported languages and servers.
 
 pub mod rust;
 

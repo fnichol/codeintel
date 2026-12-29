@@ -89,7 +89,7 @@ impl Display for Broken {
 ///
 /// This function returns an error if:
 ///
-/// * the process cannot be started or wated on ([`Broken::CannotRun`])
+/// * the process cannot be started or waited on ([`Broken::CannotRun`])
 /// * probe does not finish within given timeout ([`Broken::TimedOut`])
 /// * probe is terminated by a signal ([`Broken::Killed`])
 /// * probe exits with a non-zero status ([`Broken::Exited`])

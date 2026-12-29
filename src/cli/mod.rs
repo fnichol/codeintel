@@ -44,7 +44,7 @@ pub struct ProcessInputs {
     pub data_dir: PathBuf,
 }
 
-/// Collects process environement, parses command line arguments, and invokes desired command.
+/// Collects process environment, parses command line arguments, and invokes desired command.
 pub struct CliRunner {
     args: Vec<OsString>,
     inputs: Result<ProcessInputs, CommandError>,
@@ -76,8 +76,8 @@ impl CliRunner {
     /// * report any resulting errors
     /// * return appropriate exit code
     pub fn run(self) -> u8 {
-        // The CLI arguments are parsed before considers inputs to ensure that help and usage can be
-        // returned even if there is an error with the environment.
+        // The CLI arguments are parsed before considering inputs to ensure that help and usage can
+        // be returned even if there is an error with the environment.
         let parsed = Cli::command()
             .version(self.version)
             .try_get_matches_from(self.args)
