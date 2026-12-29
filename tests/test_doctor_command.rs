@@ -2,7 +2,7 @@ use crate::common::{
     LOOPS, MASON_BIN, MASON_PACKAGE, TestEnvironment, assert_process_ends, prints,
 };
 
-/// A Rust project, with rust-analyzer in Mason's package folder and ast-grep on PATH, as on Fletcher's machine.
+/// A Rust project, with rust-analyzer in Mason's package folder and ast-grep on PATH.
 fn rust_project() -> TestEnvironment {
     let t = TestEnvironment::new();
     t.write_file("work/.git/HEAD", "ref: refs/heads/main\n");
