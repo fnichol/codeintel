@@ -106,6 +106,8 @@ pub fn probe_version(
         .current_dir(cwd)
         .env_clear()
         .envs(env)
+        // Force no colors for programs honoring the setting
+        .env("NO_COLOR", "1")
         // rustup ignores mise's variable and mise ignores rustup's, and either can download a toolchain.
         .env("RUSTUP_AUTO_INSTALL", "0")
         .env("MISE_AUTO_INSTALL", "0")
