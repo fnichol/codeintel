@@ -15,6 +15,7 @@ use crate::{
 };
 
 const ENV_VAR_MASON: &str = "MASON";
+const ENV_VAR_NVIM_APPNAME: &str = "NVIM_APPNAME";
 
 /// Server probe timeout.
 ///
@@ -44,7 +45,10 @@ impl CommandHelper {
 
         let overrides = overrides_from(&env, &cwd);
         let mason_var = env.get(OsStr::new(ENV_VAR_MASON)).map(OsString::as_os_str);
-        let mason_dir = mason_dir(mason_var, &data_dir, &cwd);
+        let nvim_appname_var = env
+            .get(OsStr::new(ENV_VAR_NVIM_APPNAME))
+            .map(OsString::as_os_str);
+        let mason_dir = mason_dir(nvim_appname_var, mason_var, &data_dir, &cwd);
 
         Ok(Self {
             directory,
