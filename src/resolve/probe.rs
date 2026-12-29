@@ -108,13 +108,15 @@ pub fn probe_version(
         .envs(env)
         // Force no colors for programs honoring the setting
         .env("NO_COLOR", "1")
-        // rustup ignores mise's variable and mise ignores rustup's, and either can download a toolchain.
+        // Rustup ignores Mise's variable and Mise ignores Rustup's, and either can download a
+        // toolchain.
         .env("RUSTUP_AUTO_INSTALL", "0")
         .env("MISE_AUTO_INSTALL", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        // shortcut: Ctrl-C ends codeintel but not a hanging tool, which has its own group; pass the signal on if that strands one.
+        // shortcut: Ctrl-C ends codeintel but not a hanging tool, which has its own group; pass the
+        // signal on if that strands one.
         .process_group(0);
     // A wrapper looks up its interpreter here, and an empty PATH means the current folder too.
     match std::env::join_paths(path_dirs(env)) {
@@ -145,7 +147,8 @@ pub fn probe_version(
         }
     };
 
-    // shortcut: a tool that prints more than a pipe holds (64 KiB) times out; read inside the loop if a real one does.
+    // shortcut: a tool that prints more than a pipe holds (64 KiB) times out; read inside the loop
+    // if a real one does.
     let stdout = read_available(child.stdout.take());
     let stderr = read_available(child.stderr.take());
     match (status.code(), status.signal()) {
@@ -170,7 +173,8 @@ pub(super) fn path_dirs(env: &Env) -> Vec<PathBuf> {
         .collect()
 }
 
-/// What the pipe holds now. A child that left the group may keep it open, so never wait for its end.
+/// What the pipe holds now. A child that left the group may keep it open, so never wait for its
+/// end.
 fn read_available(pipe: Option<impl Read + AsFd>) -> String {
     let mut bytes = Vec::new();
     if let Some(mut pipe) = pipe
