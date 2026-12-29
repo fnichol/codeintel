@@ -10,7 +10,7 @@
 pub mod probe;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     fmt::{self, Display, Formatter},
     fs,
@@ -115,10 +115,10 @@ pub fn overrides_from(env: &Env, cwd: &Path) -> BTreeMap<&'static str, PathBuf> 
 /// 2. the matching files in its Mason package directory, sorted by path
 /// 3. the server's name in each absolute directory of `PATH`
 ///
-/// Candidates that are not executable are skipped. The first candidate that answers the probe is
-/// returned as [`Resolution::Found`]. If none answers, the first one that failed is returned as
-/// [`Resolution::Broken`], and if there was nothing to probe, the result is
-/// [`Resolution::Missing`].
+/// Candidates that are not executable are skipped, as are those that lead to a file already probed.
+/// The first candidate that answers the probe is returned as [`Resolution::Found`]. If none
+/// answers, the first one that failed is returned as [`Resolution::Broken`], and if there was
+/// nothing to probe, the result is [`Resolution::Missing`].
 ///
 /// Note that if an override is set for the server then it is the only candidate that will be
 /// checked. That is, a broken override will not fall back to another binary.
@@ -198,9 +198,13 @@ fn first_that_answers(
     inputs: &ResolvedInputs,
 ) -> Resolution {
     let mut first_broken = Resolution::Missing;
+    let mut probed = BTreeSet::new();
 
     for candidate in candidates {
-        if !is_executable_file(&candidate.binary) {
+        // Mason's `bin/` links into `packages/`, and `PATH` can repeat a directory
+        if !is_executable_file(&candidate.binary)
+            || !probed.insert(candidate.binary.canonicalize().ok())
+        {
             continue;
         }
 

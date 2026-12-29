@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, fs, time::Duration};
+use std::{collections::BTreeMap, fs, os::unix::fs::symlink, time::Duration};
 
 use codeintel::{
     lang::rust::RUST_ANALYZER,
@@ -134,4 +134,48 @@ fn a_half_installed_mason_package_counts_as_absent() {
     assert_eq!(resolve(&t, &inputs(&t)), Resolution::Missing);
     t.write_script("bin/rust-analyzer", &prints("rust-analyzer 4.0.0"));
     assert_found(resolve(&t, &inputs(&t)), "PATH", "4.0.0");
+}
+
+/// A script that adds a line to `runs` under `root()` each time it runs, then fails.
+fn counts_and_fails(t: &TestEnvironment) -> String {
+    format!(
+        "#!/bin/sh\necho run >> '{}'\nexit 7\n",
+        t.root().join("runs").display()
+    )
+}
+
+#[track_caller]
+fn assert_ran_once(t: &TestEnvironment) {
+    assert_eq!(
+        fs::read_to_string(t.root().join("runs")).unwrap(),
+        "run\n",
+        "one line for each run"
+    );
+}
+
+#[test]
+fn a_mason_link_and_the_file_it_points_to_are_probed_once() {
+    let t = TestEnvironment::new();
+    let package = t.write_script(MASON_PACKAGE, &counts_and_fails(&t));
+    let link = t.root().join(MASON_BIN);
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    symlink(package, &link).unwrap();
+
+    let Resolution::Broken { candidate, .. } = resolve(&t, &inputs(&t)) else {
+        panic!("not broken")
+    };
+    assert_eq!(candidate.binary, link, "the preferred path is reported");
+    assert_ran_once(&t);
+}
+
+#[test]
+fn a_folder_twice_on_path_is_probed_once() {
+    let t = TestEnvironment::new();
+    t.write_script("bin/rust-analyzer", &counts_and_fails(&t));
+    let mut inputs = inputs(&t);
+    let path = std::env::join_paths([t.bin(), t.bin()]).unwrap();
+    inputs.env.insert("PATH".into(), path);
+
+    assert!(matches!(resolve(&t, &inputs), Resolution::Broken { .. }));
+    assert_ran_once(&t);
 }
