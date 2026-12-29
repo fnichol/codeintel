@@ -1,4 +1,4 @@
-//! What gets printed, and where.
+//! Output formatting and targeting.
 
 use std::{
     collections::BTreeMap,
@@ -9,13 +9,16 @@ use serde::Serialize;
 
 use super::error::{CommandError, ErrorKind};
 
+/// Output mode target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputMode {
+    /// A tersely formatted output, intended for humans.
     Compact,
+    /// A pure JSON output for machine consumption.
     Json,
 }
 
-/// What a line means. Compact output shows the symbol, JSON the name.
+/// Semantic label for a line of output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Label {
@@ -27,6 +30,7 @@ pub enum Label {
 }
 
 impl Label {
+    /// Returns a symbol representation for this label as a `char`.
     pub fn symbol(self) -> char {
         match self {
             Self::Ready => '✓',
@@ -38,12 +42,13 @@ impl Label {
     }
 }
 
-/// Pretty-printed, with a final newline.
+/// Generates a pretty-printed JSON string with a final newline from the given value.
 pub fn to_json(value: &impl Serialize) -> String {
     let json = serde_json::to_string_pretty(value).expect("reports hold only strings and lists");
     json + "\n"
 }
 
+/// Generates an error string for the given `CommandError` suitable for the provided `OutputMode`.
 pub fn render_error(error: &CommandError, mode: OutputMode) -> String {
     match mode {
         OutputMode::Compact => {
@@ -57,34 +62,42 @@ pub fn render_error(error: &CommandError, mode: OutputMode) -> String {
     }
 }
 
+/// Command line user interface formatting and output.
 pub struct Ui {
     mode: OutputMode,
 }
 
 impl Ui {
+    /// Builds a new `Ui`.
     pub fn new(mode: OutputMode) -> Self {
         Self { mode }
     }
 
+    /// Gets the output mode.
     pub fn mode(&self) -> OutputMode {
         self.mode
     }
 
-    /// Writes all of `text` to stdout and flushes it.
+    /// Writes the text to the `stdout` stream and flushes it.
     pub fn write_stdout(&mut self, text: &str) -> Result<(), CommandError> {
         let mut stdout = io::stdout().lock();
         stdout.write_all(text.as_bytes())?;
         Ok(stdout.flush()?)
     }
 
-    /// Compact goes to stderr, JSON to stdout. Prints nothing for `BrokenPipe`. Ignores write errors.
+    /// Writes an error report, if appropriate.
     pub fn report_error(&mut self, error: &CommandError) {
+        // Don't print anything for a broken pipe
         if error.kind == ErrorKind::BrokenPipe {
             return;
         }
+
         let text = render_error(error, self.mode);
+
         let _ = match self.mode {
+            // Compact is printed to the `stderr` stream
             OutputMode::Compact => io::stderr().write_all(text.as_bytes()).map_err(Into::into),
+            // Json is printed to the `stdout` stream
             OutputMode::Json => self.write_stdout(&text),
         };
     }

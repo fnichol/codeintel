@@ -14,19 +14,27 @@ pub fn find_root(start: &Path) -> io::Result<PathBuf> {
     Ok(top.unwrap_or(&start).to_path_buf())
 }
 
-/// `.git` is a file in worktrees and submodules, and a folder with a `HEAD` elsewhere.
+/// Determines whether the given path is at the top level of a Git repository.
+///
+/// # Implementation
+///
+/// Note that when working with Git worktrees and submodules, `.git` may be a file, whereas with a
+/// regular Git clone `.git` is a directory containing a file called `HEAD`.
 fn is_git_top_level(dir: &Path) -> bool {
     let git = dir.join(".git");
+
     git.is_file() || git.join("HEAD").is_file()
 }
 
-/// Languages with a server whose root marker is a file directly in `root`, in table order.
+/// Returns a list of [`LanguageEntry`] refs with a server whose root marker is a file directly in
+/// `root`, in table order.
 pub fn languages_at(root: &Path) -> Vec<&'static LanguageEntry> {
     let has_marker = |language: &LanguageEntry| {
         servers_for(language)
             .flat_map(|server| server.root_markers)
             .any(|marker| root.join(marker).is_file())
     };
+
     LANGUAGES
         .iter()
         .copied()

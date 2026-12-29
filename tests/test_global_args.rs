@@ -3,10 +3,10 @@ use crate::common::TestEnvironment;
 #[test]
 fn a_bad_folder_is_an_error_with_a_hint() {
     let t = TestEnvironment::new();
-    insta::assert_snapshot!(t.run(t.codeintel().args(["-C", "nope", "doctor"])), @r"
+    insta::assert_snapshot!(t.run(t.codeintel().args(["-C", "nope", "doctor"])), @"
     ------- stderr -------
-    error: not a folder: $TEST_ENV/work/nope
-    hint: `-C` takes the folder of the project to work in
+    error: not a directory: $TEST_ENV/work/nope
+    hint: `-C` takes the directory of the project to work in
     [exit status: 1]
     ");
     // The flags work after the command too, and JSON errors go to stdout.
@@ -14,9 +14,9 @@ fn a_bad_folder_is_an_error_with_a_hint() {
     {
       "error": {
         "kind": "user",
-        "message": "not a folder: $TEST_ENV/work/nope",
+        "message": "not a directory: $TEST_ENV/work/nope",
         "hints": [
-          "`-C` takes the folder of the project to work in"
+          "`-C` takes the directory of the project to work in"
         ]
       }
     }

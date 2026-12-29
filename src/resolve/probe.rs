@@ -1,4 +1,6 @@
-//! Runs a tool's `--version`, without hanging or installing anything.
+//! Probing of binaries with `--version` flags.
+//!
+//! A probe is bounded by a timeout, and it strives to not install anything as a side effect.
 
 use std::{
     collections::BTreeMap,
@@ -17,27 +19,36 @@ use std::{
 
 use rustix::process::{Pid, Signal, kill_process_group};
 
-/// A complete process environment. Nothing is inherited beyond it.
+/// A complete process environment, mapping variable names to values.
 pub type Env = BTreeMap<OsString, OsString>;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(2);
 const MAX_MESSAGE_CHARS: usize = 200;
 
-/// Why a binary can't be used.
+/// The reason why a binary cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Broken {
+    /// When the path does not name a file.
     NoSuchFile,
-    /// The OS error's text.
+    /// When the process could not be started or waited on, holds the OS error message.
     CannotRun(String),
+    /// When the process exited with a non-zero status.
     Exited {
+        /// The exit code.
         code: i32,
+        /// The line of standard error that may explain the failure, if any.
         message: Option<String>,
     },
+    /// When the process was terminated by a signal.
     Killed {
+        /// The signal number.
         signal: i32,
+        /// The line of standard error that may explain the failure, if any.
         message: Option<String>,
     },
+    /// When the process did not finish within the given time limit.
     TimedOut(Duration),
+    /// When the process exited successfully but no version was found in its output.
     NoVersion,
 }
 
@@ -67,6 +78,22 @@ impl Display for Broken {
 }
 
 /// Runs `<binary> --version` in `cwd` and returns the version it prints.
+///
+/// The version is the first word starting with a digit on the first non-blank line of standard
+/// output, with any `-standalone` suffix removed.
+///
+/// The process runs with the provided `env` as its environment with some additional entries that
+/// attempt to prevent tools such as Rustup and Mise from automatically installing software.
+///
+/// # Errors
+///
+/// This function returns an error if:
+///
+/// * the process cannot be started or wated on ([`Broken::CannotRun`])
+/// * probe does not finish within given timeout ([`Broken::TimedOut`])
+/// * probe is terminated by a signal ([`Broken::Killed`])
+/// * probe exits with a non-zero status ([`Broken::Exited`])
+/// * probe succeeds without printing a version ([`Broken::NoVersion`])
 pub fn probe_version(
     binary: &Path,
     cwd: &Path,

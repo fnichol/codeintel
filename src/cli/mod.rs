@@ -1,6 +1,9 @@
-//! The command line: reads the process's inputs, runs a command, and prints the result.
+//! The program's command line processing.
+//!
+//! This module is concerned with reading the process' inputs such as environment variables, current
+//! working directory, etc., running a command, and returning a suitable exit code.
 
-pub mod commands;
+pub mod command;
 pub mod error;
 pub mod helper;
 pub mod output;
@@ -11,7 +14,7 @@ use clap::{CommandFactory, FromArgMatches, Parser};
 use etcetera::BaseStrategy;
 
 use crate::resolve::probe::Env;
-use commands::{Command, run_command};
+use command::Command;
 use error::CommandError;
 use helper::CommandHelper;
 use output::{OutputMode, Ui};
@@ -20,7 +23,7 @@ use output::{OutputMode, Ui};
 #[derive(Parser)]
 #[command(name = "codeintel")]
 struct Cli {
-    /// Print JSON
+    /// Print JSON output
     #[arg(long, global = true)]
     json: bool,
     /// Work in the project at DIR
@@ -30,13 +33,18 @@ struct Cli {
     command: Command,
 }
 
-/// What the process was started with. `CliRunner::init` is the only place that reads it.
+/// Environment and state when process was invoked.
+#[derive(Debug)]
 pub struct ProcessInputs {
+    /// Set of environment variables.
     pub env: Env,
+    /// Current working directory.
     pub cwd: PathBuf,
+    /// Path to data directory.
     pub data_dir: PathBuf,
 }
 
+/// Collects process environement, parses command line arguments, and invokes desired command.
 pub struct CliRunner {
     args: Vec<OsString>,
     inputs: Result<ProcessInputs, CommandError>,
@@ -44,6 +52,7 @@ pub struct CliRunner {
 }
 
 impl CliRunner {
+    /// Initializes runner with state and environment.
     pub fn init() -> Self {
         Self {
             args: std::env::args_os().collect(),
@@ -52,13 +61,23 @@ impl CliRunner {
         }
     }
 
+    /// Sets program version.
     pub fn version(self, version: &'static str) -> Self {
         Self { version, ..self }
     }
 
-    /// Returns the process's exit code.
+    /// Runs command and returns exit code suitable for process exit.
+    ///
+    /// Several key activities are performed:
+    ///
+    /// * parse command line arguments
+    /// * determine output formatting
+    /// * determine target command to run and invoke it
+    /// * report any resulting errors
+    /// * return appropriate exit code
     pub fn run(self) -> u8 {
-        // Parse before looking at `inputs`, so `--help` works even when they can't be read.
+        // The CLI arguments are parsed before considers inputs to ensure that help and usage can be
+        // returned even if there is an error with the environment.
         let parsed = Cli::command()
             .version(self.version)
             .try_get_matches_from(self.args)
@@ -67,18 +86,24 @@ impl CliRunner {
             Ok(cli) => cli,
             Err(error) => {
                 let _ = error.print();
-                return error.exit_code() as u8; // 0 for --help and --version, 2 for bad usage
+
+                // - `0` is returned for help and version
+                // - `2` is returned for invalid or bad CLI usage
+                return error.exit_code() as u8;
             }
         };
+
         let mut ui = Ui::new(if cli.json {
             OutputMode::Json
         } else {
             OutputMode::Compact
         });
+
         let result = self
             .inputs
-            .and_then(|inputs| CommandHelper::new(inputs, cli.directory.as_deref()))
-            .and_then(|helper| run_command(&mut ui, &helper, &cli.command));
+            .and_then(|inputs| CommandHelper::create(inputs, cli.directory.as_deref()))
+            .and_then(|helper| command::run(&mut ui, &helper, &cli.command));
+
         match result {
             Ok(()) => 0,
             Err(error) => {
@@ -97,8 +122,10 @@ fn read_process_inputs() -> Result<ProcessInputs, CommandError> {
     let cwd = std::env::current_dir().map_err(|error| {
         CommandError::internal(format!("can't read the current folder: {error}"))
     })?;
+
     let strategy = etcetera::choose_base_strategy()
         .map_err(|error| CommandError::internal(error.to_string()))?;
+
     Ok(ProcessInputs {
         env: std::env::vars_os().collect(),
         cwd,

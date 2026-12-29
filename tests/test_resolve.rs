@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, fs, time::Duration};
 use codeintel::{
     lang::rust::RUST_ANALYZER,
     resolve::{
-        Resolution, ResolveInputs, Source,
+        Resolution, ResolvedInputs, Source,
         probe::{Broken, Env},
         resolve_server,
     },
@@ -13,8 +13,8 @@ use crate::common::{LOOPS, MASON, MASON_BIN, MASON_PACKAGE, TestEnvironment, pri
 
 const VAR: &str = "CODEINTEL_RUST_ANALYZER";
 
-fn inputs(t: &TestEnvironment) -> ResolveInputs {
-    ResolveInputs {
+fn inputs(t: &TestEnvironment) -> ResolvedInputs {
+    ResolvedInputs {
         env: Env::from([("PATH".into(), t.bin().into())]),
         overrides: BTreeMap::new(),
         mason_dir: t.root().join(MASON),
@@ -22,7 +22,7 @@ fn inputs(t: &TestEnvironment) -> ResolveInputs {
     }
 }
 
-fn resolve(t: &TestEnvironment, inputs: &ResolveInputs) -> Resolution {
+fn resolve(t: &TestEnvironment, inputs: &ResolvedInputs) -> Resolution {
     resolve_server(&RUST_ANALYZER, &t.work(), inputs)
 }
 

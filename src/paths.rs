@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// `$MASON` if set and not empty, taken from `cwd` if relative; otherwise `<data_dir>/nvim/mason`.
+/// Determines the path to Mason's directory.
 pub fn mason_dir(mason_var: Option<&OsStr>, data_dir: &Path, cwd: &Path) -> PathBuf {
     match mason_var {
         Some(dir) if !dir.is_empty() => cwd.join(dir),

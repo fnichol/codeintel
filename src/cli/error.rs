@@ -1,4 +1,4 @@
-//! Errors as the caller sees them.
+//! User facing errors for program.
 
 use std::io;
 
@@ -12,12 +12,14 @@ pub enum ErrorKind {
     /// A server exists for the language but can't answer. The signal to fall back, and to say so.
     ServerUnavailable,
     BrokenPipe,
-    /// `codeintel` itself failed.
+    /// Internal program or business logic failed.
     Internal,
 }
 
 impl ErrorKind {
-    /// 2 is missing here because clap uses it for bad usage.
+    /// Gets the exit code associated with the error.
+    ///
+    /// Note that exit code `2` is missing here as `clap` uses it for bad usage.
     pub fn exit_code(self) -> u8 {
         match self {
             Self::User => 1,
@@ -28,22 +30,29 @@ impl ErrorKind {
     }
 }
 
+/// Error when running a command with context and information for a user.
 #[derive(Debug, Clone, Serialize)]
 pub struct CommandError {
+    /// Error kind
     pub kind: ErrorKind,
+    /// Error message
     pub message: String,
+    /// User hints to help them resolve any issues
     pub hints: Vec<String>,
 }
 
 impl CommandError {
+    /// Builds a new user error.
     pub fn user(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::User, message)
     }
 
+    /// Builds a new internal error.
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Internal, message)
     }
 
+    /// Adds a hint to this error.
     pub fn hinted(mut self, hint: impl Into<String>) -> Self {
         self.hints.push(hint.into());
         self
@@ -64,6 +73,7 @@ impl From<io::Error> for CommandError {
             io::ErrorKind::BrokenPipe => ErrorKind::BrokenPipe,
             _ => ErrorKind::Internal,
         };
+
         Self::new(kind, error.to_string())
     }
 }

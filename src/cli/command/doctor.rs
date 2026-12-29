@@ -1,4 +1,4 @@
-//! `codeintel doctor`: which server binaries the project gets, and whether they run.
+//! `doctor` command: check which language servers this project gets, and whether they run.
 
 use std::path::Path;
 
@@ -18,6 +18,35 @@ use crate::{
 /// Check which language servers this project gets, and whether they run
 #[derive(clap::Args)]
 pub struct DoctorArgs {}
+
+/// Runs `doctor` command.
+pub fn cmd_doctor(
+    ui: &mut Ui,
+    helper: &CommandHelper,
+    _args: &DoctorArgs,
+) -> Result<(), CommandError> {
+    let root = helper.project_root()?;
+    let inputs = helper.resolved_inputs();
+
+    // shortcut: languages without a marker at the root are left out, even if looked up before,
+    // slice 4.2.
+    let servers = languages_at(root)
+        .into_iter()
+        .flat_map(servers_for)
+        .map(|server| ToolReport::server(server, resolve_server(server, root, inputs)))
+        .collect();
+
+    let report = DoctorReport {
+        project_root: display(root),
+        servers,
+        ast_grep: ToolReport::ast_grep(resolve_on_path("ast-grep", root, inputs)),
+    };
+
+    ui.write_stdout(&match ui.mode() {
+        OutputMode::Compact => render_compact(&report),
+        OutputMode::Json => to_json(&report),
+    })
+}
 
 #[derive(Debug, Serialize)]
 pub struct DoctorReport {
@@ -53,23 +82,31 @@ pub struct ToolReport {
 }
 
 impl ToolReport {
+    /// Creates a new tool report for a server tool.
     pub fn server(server: &'static ServerEntry, resolution: Resolution) -> Self {
         let package = server.mason.package;
         let install =
             format!("install the Mason package `{package}` (in NeoVim, `:MasonInstall {package}`)");
+
         Self {
             language: Some(server.language.name),
             ..Self::new(server.name, resolution, "not in Mason or on PATH", install)
         }
     }
 
+    /// Creates a new tool report for the ast-grep tool.
     pub fn ast_grep(resolution: Resolution) -> Self {
         let install = "install `ast-grep` with your package manager, or run `mise use -g ast-grep`";
+
         Self::new("ast-grep", resolution, "not on PATH", install.into())
     }
 
-    /// `looked_in` and `install` are the reason and the hint when there's no binary.
-    fn new(name: &'static str, resolution: Resolution, looked_in: &str, install: String) -> Self {
+    fn new(
+        name: &'static str,
+        resolution: Resolution,
+        not_found_reason: &str,
+        not_found_install_hint: String,
+    ) -> Self {
         let (state, candidate, version, reason) = match resolution {
             Resolution::Found { candidate, version } => {
                 (State::Found, Some(candidate), Some(version), None)
@@ -80,8 +117,14 @@ impl ToolReport {
                 None,
                 Some(reason.to_string()),
             ),
-            Resolution::Missing => (State::Missing, None, None, Some(looked_in.to_string())),
+            Resolution::Missing => (
+                State::Missing,
+                None,
+                None,
+                Some(not_found_reason.to_string()),
+            ),
         };
+
         Self {
             language: None,
             name,
@@ -95,39 +138,17 @@ impl ToolReport {
             binary: candidate.map(|c| display(&c.binary)),
             reason,
             hints: match state {
-                State::Missing => vec![install],
+                State::Missing => vec![not_found_install_hint],
                 State::Found | State::Broken => vec![],
             },
         }
     }
 }
 
-pub fn cmd_doctor(
-    ui: &mut Ui,
-    helper: &CommandHelper,
-    _args: &DoctorArgs,
-) -> Result<(), CommandError> {
-    let root = helper.project_root()?;
-    let inputs = helper.resolve_inputs();
-    // shortcut: languages without a marker at the root are left out, even if looked up before, slice 4.2.
-    let servers = languages_at(root)
-        .into_iter()
-        .flat_map(servers_for)
-        .map(|server| ToolReport::server(server, resolve_server(server, root, inputs)))
-        .collect();
-    let report = DoctorReport {
-        project_root: display(root),
-        servers,
-        ast_grep: ToolReport::ast_grep(resolve_on_path("ast-grep", root, inputs)),
-    };
-    ui.write_stdout(&match ui.mode() {
-        OutputMode::Compact => render_compact(&report),
-        OutputMode::Json => to_json(&report),
-    })
-}
-
+/// Generates a compact formatted doctor report.
 pub fn render_compact(report: &DoctorReport) -> String {
     let mut text = format!("project: {}\n", report.project_root);
+
     if report.servers.is_empty() {
         let markers: Vec<_> = SERVERS
             .iter()
@@ -139,17 +160,22 @@ pub fn render_compact(report: &DoctorReport) -> String {
             markers.join(", ")
         );
     }
+
     for tool in report.servers.iter().chain([&report.ast_grep]) {
         text += &render_tool(tool);
     }
+
     text
 }
 
 fn render_tool(tool: &ToolReport) -> String {
+    // Build `str` representations for report state, defaulting to empty strings if `None`
     let [source, version, binary, reason] =
         [&tool.source, &tool.version, &tool.binary, &tool.reason]
             .map(|field| field.as_deref().unwrap_or_default());
+
     let head = format!("{} {}", tool.label.symbol(), tool.name);
+
     let mut text = match tool.state {
         State::Found => format!("{head} found: {source}, {version}\n  {binary}\n"),
         State::Missing => format!("{head} missing: {reason}\n"),
@@ -158,10 +184,10 @@ fn render_tool(tool: &ToolReport) -> String {
     for hint in &tool.hints {
         text += &format!("  hint: {hint}\n");
     }
+
     text
 }
 
-/// Lossy, so an odd file name can't make the JSON fail.
 fn display(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
